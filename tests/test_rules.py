@@ -731,6 +731,31 @@ def test_party_proficiency_ranks():
     assert pr.holdings(make("bao_ranger"))["Tracking"].total == 1
     assert pr.holdings(make("normal_man")) == {}
 
+
+def test_panel_helpers():
+    from fractions import Fraction as F
+
+    from cogs.actions import upkeep
+    from cogs.common import UserError
+    from cogs.panels import base
+    c = make("fighter")
+    assert upkeep.match_proficiency(c, "healng") == ("Healing", "read **healng** as **Healing**")
+    assert upkeep.match_proficiency(c, "weapon focus (axes)")[0] == "Weapon Focus (axes)"
+    assert upkeep.match_proficiency(c, "Basket Weaving") == ("Basket Weaving", None)   # homebrew kept as typed
+    opts = [base.option(str(i), str(i)) for i in range(60)]
+    shown, page, pages = base.paged(opts, 5)
+    assert (len(shown), page, pages) == (10, 2, 3)
+    assert base.number({"x": "1,000"}, "x", "X", 0, 5000) == 1000 and base.number({"x": ""}, "x", "X", 0, 5, 3) == 3
+    assert F(base.decimal({"x": "1/6"}, "x", "X", 0, 5)).limit_denominator(10) == F(1, 6)
+    for bad in ("abc", "99"):
+        try:
+            base.number({"x": bad}, "x", "X", 0, 50)
+            raise AssertionError(bad)
+        except UserError:
+            pass
+    # the longest custom ids fit in Discord's 100 characters
+    assert len(base.btn("x", "traddweapon", "c999999999", "999999999").item.custom_id) <= 100
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in list(globals().items()):

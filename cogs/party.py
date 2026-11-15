@@ -18,7 +18,7 @@ from acks.character import Character
 from acks.dice import fmt_mod
 from acks.storage import Storage
 
-from .common import UserError, guild_id, storage
+from .common import UserError, guild_id, modal_error, storage
 
 PAGES = {"roster": ("Roster", "👥"), "composition": ("Composition", "📊"), "travel": ("Travel & food", "🧭"),
          "hp": ("Hit points", "❤️"), "profs": ("Proficiencies", "🎯")}
@@ -219,6 +219,9 @@ class PartyView(discord.ui.View):
                                   else discord.ButtonStyle.secondary)
             b.callback = self._goto(key)
             self.add_item(b)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
+        await modal_error(interaction, error)
 
     def _goto(self, page: str):
         async def go(interaction: discord.Interaction) -> None:

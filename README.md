@@ -62,6 +62,40 @@ Characters are saved in `data/acks.db` (SQLite). Back that file up to keep your 
 `.env`), can view and edit every character. Every command that takes a `character` option shows a Judge all
 characters in the server. Everyone else can only change their own characters, but can view anyone's sheet.
 
+## Clickable menus (no commands to remember)
+
+Everything the bot does can be done with buttons, dropdowns, and pop-up forms instead of typed commands. There
+are three ways in:
+
+- **`/menu`**: opens your own private menu (only you see it). The home screen shows your character's hit
+  points, AC, purse, XP, rations, and load, with buttons for:
+  - **Sheet**: the sheet, inventory, notes, and powers pages, and *Show in channel* to post one;
+  - **Inventory**: pick an item to use, give (to anyone's character or animal), equip, edit, or drop; add items;
+    eat a day's rations;
+  - **Money**: add, spend (making change), or set coins;
+  - **Character**: add XP, level up (normal men pick their class), hit points, attributes, proficiencies (with
+    ranks; misspellings are matched to the book), modifiers, path, training, details, notes, promotion, delete;
+  - **Animals**: make a new animal from the book list, then its hit points, feed, gear, barding, attacks, abilities,
+    stats, owner;
+  - **Combat & rolls**: melee and missile attacks (ammunition is used up), the five saves, initiative,
+    proficiency throws, any dice;
+  - **Party** (the `/party` pages), **New character** (the creation wizard), and a switcher between your
+    characters.
+- **`/panel post`** (Judges): posts a panel in the channel for the whole table. Pin it. Anyone can click **My
+  menu**, **New character**, **Party**, **Roll dice**, **Throw**, or **Initiative**; each opens a private
+  screen for whoever clicked, or posts the roll. `/panel remove` deletes it.
+- **Right-click a player → Apps**: *View sheet*, *Give item to…* (from your character to theirs), *Their
+  animals*, and for Judges *Judge: manage character*.
+
+Judges also get **Judge tools** (on `/menu` and the table panel): open anyone's character or animal and change
+it, award XP to several characters at once (the party is pre-ticked; each gets their own XP bonus), damage or
+heal several at once, set levels, hand a character to another player, and start, post, advance, or end an
+encounter.
+
+What you change is posted in the channel, just like the slash commands, so the table sees it. The menus keep
+working after the bot restarts, and each click re-checks that you may change that character. The slash commands
+still work for quick things.
+
 ## Commands
 
 Most commands take an optional `character`. If you leave it out, the command uses your **active** character,
@@ -69,6 +103,8 @@ which you set with `/character select`.
 
 | Command | What it does |
 |---|---|
+| `/menu [character]` | Your private clickable menu (see above) |
+| `/panel post` · `remove` | Judges: post (or remove) the clickable table panel in this channel |
 | `/create` | Start the character creation wizard (private to you). It can also make 0th-level normal men and henchmen |
 | `/sheet [character] [page] [private]` | Show a sheet: `sheet`, `inventory`, or `notes` page |
 | `/party [page] [private]` | Party stats, with page buttons: roster, composition and best attributes, travel and food, hit points, proficiencies |

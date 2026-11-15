@@ -9,6 +9,7 @@ from acks import embeds
 
 # Display order and grouping. Commands not listed here land in "Other".
 CATEGORIES: list[tuple[str, list[str]]] = [
+    ("🧭 Clickable menus", ["menu", "panel"]),
     ("🧙 Characters", ["create", "sheet", "character", "xp", "levelup", "party"]),
     ("⚔️ Combat", ["mattack", "rattack", "initiative", "encounter"]),
     ("🛡️ Saving Throws", ["save_paralysis", "save_death", "save_blast", "save_implements", "save_spells"]),
@@ -36,7 +37,7 @@ def _lines_for(cmd: app_commands.Command | app_commands.Group) -> list[str]:
 
 
 def help_embeds(tree: app_commands.CommandTree) -> list[discord.Embed]:
-    cmds = {c.name: c for c in tree.get_commands()}
+    cmds = {c.name: c for c in tree.get_commands(type=discord.AppCommandType.chat_input)}   # not right-click menus
     seen: set[str] = set()
     sections: list[tuple[str, list[str]]] = []
     for title, names in CATEGORIES:
@@ -53,7 +54,11 @@ def help_embeds(tree: app_commands.CommandTree) -> list[discord.Embed]:
 
     first = discord.Embed(
         title="📖 ACKS II Character Manager — Commands",
-        description=("Most commands act on your **active character** (set it with `/character select`) "
+        description=("**Rather click than type? Use `/menu`.** It opens a private menu of buttons for your sheet, "
+                     "inventory and money, character, animals, and rolls. Judges can pin a panel for the whole "
+                     "table with `/panel post`. Right-click a player → **Apps** for View sheet, Give item to…, "
+                     "Their animals, and (Judges) Judge: manage character.\n\n"
+                     "Most commands act on your **active character** (set it with `/character select`) "
                      "or take an optional `character` option. Start with `/create`.\n"
                      "Judges (Manage Server permission or the Judge role) can edit anyone's character."),
         color=embeds.INFO_COLOR)
