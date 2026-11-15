@@ -10,8 +10,10 @@ from discord.ext import commands
 from acks import embeds, rules
 from acks.character import eligible_for
 
+from .actions import upkeep as act
+
 from .common import (UserError, any_character_autocomplete, catalog_autocomplete, character_autocomplete, guild_id,
-                     is_judge, page_embed, resolve_character, save, sheet_view, storage)
+                     is_judge, modal_error, page_embed, resolve_character, save, sheet_view, storage)
 from .wizard import CreationWizard
 
 Page = Literal["sheet", "inventory", "notes"]
@@ -74,13 +76,7 @@ async def _henchman_autocomplete(interaction: discord.Interaction, current: str)
     return out[:25]
 
 
-def _class_key(text: str) -> str:
-    text = text.strip().lower()
-    for key in rules.HUMAN_CLASSES:
-        if text in (key, rules.CLASSES[key].name.lower()):
-            return key
-    raise UserError(f"**{text}** isn't a human class. Normal men advance into: "
-                    + ", ".join(rules.CLASSES[k].name for k in rules.HUMAN_CLASSES) + ".")
+_class_key = act.human_class_key
 
 
 class Characters(commands.Cog):
@@ -138,8 +134,7 @@ class Characters(commands.Cog):
     @app_commands.autocomplete(character=character_autocomplete)
     async def select(self, interaction: discord.Interaction, character: str) -> None:
         ch = resolve_character(interaction, character, write=True)
-        storage(interaction).set_active(guild_id(interaction), interaction.user.id, ch.id)
-        await interaction.response.send_message(f"⭐ **{ch.name}** is now your active character.", ephemeral=True)
+        await interaction.response.send_message(act.set_active(interaction, ch), ephemeral=True)
 
     @character.command(name="delete", description="Permanently delete a character")
     @app_commands.autocomplete(character=character_autocomplete)
@@ -176,30 +171,15 @@ class Characters(commands.Cog):
                          cha: app_commands.Range[int, 3, 18] | None = None,
                          character: str | None = None) -> None:
         ch = resolve_character(interaction, character)
-        changes = []
-        for attr, val in zip(rules.ATTRIBUTES, (str_, int_, wil, dex, con, cha)):
-            if val is not None and val != ch.score(attr):
-                changes.append(f"{attr} {ch.score(attr)} → {val}")
-                ch.data["attributes"][attr] = val
-        if not changes:
-            raise UserError("Nothing to change. Pass one or more scores, e.g. `/character attributes str:14`.")
-        save(interaction, ch)
-        await interaction.response.send_message(f"📝 **{ch.name}**: " + ", ".join(changes))
+        scores = dict(zip(rules.ATTRIBUTES, (str_, int_, wil, dex, con, cha)))
+        await interaction.response.send_message(act.set_attributes(interaction, ch, scores))
 
     @character.command(name="set_level", description="Set level directly (Judge corrections). Use /levelup normally.")
     @app_commands.autocomplete(character=character_autocomplete)
     async def set_level(self, interaction: discord.Interaction, level: app_commands.Range[int, 1, 14],
                         character: str | None = None) -> None:
         ch = resolve_character(interaction, character)
-        if ch.zero_level:
-            raise UserError(f"**{ch.name}** is a 0th-level normal man. Advance them with `/levelup into:` "
-                            f"(Judges can add `force:True`), then set the level.")
-        if level > ch.cls.max_level:
-            raise UserError(f"{ch.cls.name}s max out at level {ch.cls.max_level}.")
-        ch.data["level"] = level
-        save(interaction, ch)
-        await interaction.response.send_message(
-            f"📝 **{ch.name}** is now level {level} ({ch.cls.title(level)}). Adjust HP with `/hp set` if needed.")
+        await interaction.response.send_message(act.set_level(interaction, ch, level))
 
     @character.command(name="barbarian", description="Set a barbarian's region and damage-bonus type")
     @app_commands.autocomplete(character=character_autocomplete)
@@ -239,44 +219,10 @@ class Characters(commands.Cog):
                        weapon_and_shield: bool | None = None, reset: bool = False,
                        character: str | None = None) -> None:
         ch = resolve_character(interaction, character)
-        opts = ch.options
-        if style_choice:
-            if not ch.cls.style_choice:
-                raise UserError(f"{ch.cls.name}s don't choose fighting styles; use `dual`, `two_handed` or "
-                                f"`weapon_and_shield` to grant or remove one.")
-            labels = {k: v.lower() for k, v in rules.STYLE_LABELS.items()}
-            picks = [s for s in rules.STYLES if s in style_choice.split(",") or labels[s] in style_choice.lower()]
-            try:
-                ch.set_style_choice(picks)
-            except ValueError as e:
-                raise UserError(str(e)) from None
-        if reset:
-            for k in ("armor_override", "extra_weapons", "style_overrides"):
-                opts.pop(k, None)
-        if armor == "class default":
-            opts.pop("armor_override", None)
-        elif armor:
-            opts["armor_override"] = armor
-        for ref, adding in ((add_weapon, True), (remove_weapon, False)):
-            if not ref:
-                continue
-            w = rules.WEAPONS.get(ref) or rules.lookup_weapon(ref)
-            if not w:
-                raise UserError(f"I don't know a weapon called **{ref}**.")
-            extra = opts.setdefault("extra_weapons", [])
-            if adding and w.key not in extra:
-                extra.append(w.key)
-            elif not adding and w.key in extra:
-                extra.remove(w.key)
-        for style, val in (("dual", dual), ("two_handed", two_handed), ("weapon_and_shield", weapon_and_shield)):
-            if val is not None:
-                opts.setdefault("style_overrides", {})[style] = val
-        save(interaction, ch)
-        weapons = ", ".join(rules.WEAPONS[k].name for k in opts.get("extra_weapons", [])) or "none"
-        styles = ", ".join(rules.STYLE_LABELS[s] for s in rules.STYLES if s in ch.styles())
-        await interaction.response.send_message(
-            f"🎓 **{ch.name}** training — armor up to **{opts.get('armor_override') or ch.cls.armor}** · "
-            f"extra weapons: {weapons} · styles: {styles}\nAC {ch.ac()} · attack throw {ch.attack_throw()}+")
+        await interaction.response.send_message(act.training(
+            interaction, ch, armor=armor, add_weapon=add_weapon, remove_weapon=remove_weapon,
+            style_choice=style_choice, dual=dual, two_handed=two_handed, weapon_and_shield=weapon_and_shield,
+            reset=reset))
 
     @character.command(name="powers", description="List class powers for the character's level")
     @app_commands.describe(all_levels="Also describe the powers still to come", private="Only show it to you")
@@ -295,19 +241,7 @@ class Characters(commands.Cog):
     @app_commands.autocomplete(path=_path_autocomplete, character=character_autocomplete)
     async def path(self, interaction: discord.Interaction, path: str, character: str | None = None) -> None:
         ch = resolve_character(interaction, character)
-        paths = rules.power_paths(ch.cls.key)
-        if not paths:
-            raise UserError(f"{ch.cls.name}s don't choose a path with its own powers.")
-        match = next((p for p in paths if p.lower() == path.lower()), None) or \
-            next((p for p in paths if path.lower() in p.lower()), None)
-        if not match:
-            raise UserError(f"Choose one of: {', '.join(paths)}.")
-        ch.options["power_path"] = match
-        save(interaction, ch)
-        have, _ = embeds.powers_split(ch)
-        gained = [p["name"] for p in have if p["name"].startswith(match + ":")]
-        await interaction.response.send_message(
-            f"🧭 **{ch.name}** follows **{match}**." + (f" Path powers so far: {', '.join(gained)}." if gained else ""))
+        await interaction.response.send_message(act.set_path(interaction, ch, path))
 
     @character.command(name="give", description="Hand a character to another player (Judges only)")
     @app_commands.autocomplete(character=any_character_autocomplete)
@@ -315,27 +249,14 @@ class Characters(commands.Cog):
         if not is_judge(interaction):
             raise UserError("Only a Judge can reassign characters.")
         ch = resolve_character(interaction, character, write=True)
-        ch.data["owner_id"] = player.id
-        save(interaction, ch)
-        await interaction.response.send_message(f"🤝 **{ch.name}** now belongs to {player.mention}.")
+        await interaction.response.send_message(act.give_to_player(interaction, ch, player))
 
     @character.command(name="promote", description="Promote a henchman to a full party member")
     @app_commands.describe(character="The henchman")
     @app_commands.autocomplete(character=_henchman_autocomplete)
     async def promote(self, interaction: discord.Interaction, character: str) -> None:
-        store = storage(interaction)
         ch = resolve_character(interaction, character, write=False)
-        employer = store.get(ch.employer_id) if ch.employer_id else None
-        if not ch.employer_id:
-            raise UserError(f"**{ch.name}** isn't anyone's henchman.")
-        allowed = {ch.data["owner_id"]} | ({employer.data["owner_id"]} if employer else set())
-        if interaction.user.id not in allowed and not is_judge(interaction):
-            raise UserError(f"Only {ch.name}'s player, their employer's player, or a Judge can promote them.")
-        ch.data["employer"] = None
-        save(interaction, ch)
-        was = f" and leaves **{employer.name}**'s service" if employer else ""
-        await interaction.response.send_message(
-            f"🎖️ **{ch.name}** ({embeds.level_label(ch)}) is promoted to a full party member{was}.")
+        await interaction.response.send_message(act.promote(interaction, ch))
 
     # -- experience --------------------------------------------------------
     @app_commands.command(name="xp", description="Award (or remove) experience points")
@@ -346,19 +267,7 @@ class Characters(commands.Cog):
     async def xp(self, interaction: discord.Interaction, amount: int, apply_bonus: bool = True,
                  character: str | None = None) -> None:
         ch = resolve_character(interaction, character)
-        pct = ch.xp_bonus_pct() if apply_bonus and amount > 0 else 0
-        gained = amount + (amount * pct) // 100
-        ch.data["xp"] = max(0, int(ch.data["xp"]) + gained)
-        save(interaction, ch)
-        msg = f"✨ **{ch.name}** {'gains' if gained >= 0 else 'loses'} **{abs(gained):,} XP**"
-        if pct:
-            msg += f" ({amount:,} +{pct}%)"
-        nxt = ch.xp_for_next()
-        msg += f" → {ch.data['xp']:,}" + (f" / {nxt:,}" if nxt else "")
-        if ch.can_level():
-            msg += ("\n⬆️ Enough XP for 1st level! Choose a human class with `/levelup into:`." if ch.zero_level
-                    else f"\n⬆️ Enough XP for level {ch.level + 1}! Use `/levelup`.")
-        await interaction.response.send_message(msg)
+        await interaction.response.send_message(act.xp(interaction, ch, amount, apply_bonus))
 
     @app_commands.command(name="levelup", description="Advance a level and re-roll hit points")
     @app_commands.guild_only()
@@ -368,36 +277,7 @@ class Characters(commands.Cog):
     async def levelup(self, interaction: discord.Interaction, force: bool = False, into: str | None = None,
                       character: str | None = None) -> None:
         ch = resolve_character(interaction, character)
-        if ch.zero_level and not into:
-            raise UserError(f"**{ch.name}** is a normal man: choose the human class they become with `into`.")
-        if into and not ch.zero_level:
-            raise UserError("`into` is only for 0th-level normal men.")
-        if not ch.can_level():
-            if not (force and is_judge(interaction)):
-                nxt = ch.xp_for_next()
-                if nxt is None:
-                    raise UserError(f"**{ch.name}** is already at maximum level.")
-                raise UserError(f"**{ch.name}** needs {nxt:,} XP for level {ch.level + 1} "
-                                f"(has {ch.data['xp']:,}).")
-        was = ch.cls.name
-        try:
-            old, new, detail = ch.advance_from_zero(_class_key(into)) if into else ch.level_up()
-        except ValueError as e:
-            raise UserError(str(e)) from e
-        save(interaction, ch)
-        title = f"⬆️ {ch.name} becomes a 1st-level {ch.cls.name}!" if into else \
-            f"⬆️ {ch.name} reaches level {ch.level}!"
-        e = discord.Embed(title=title, description=f"*{ch.cls.title(ch.level)}*", color=embeds.HIT_COLOR)
-        if into:
-            e.description += (f"\nNo longer a {was.lower()}: gains Adventuring and the {ch.cls.name.lower()}'s "
-                              f"attack throws, saves, and class powers. Proficiencies they already had are kept; "
-                              f"check them against the class list.")
-        e.add_field(name="Hit points", value=f"{detail}\nMax HP **{old} → {new}**", inline=False)
-        e.add_field(name="Attack throw", value=f"{ch.attack_throw()}+", inline=True)
-        e.add_field(name="Saves", value=" · ".join(f"{rules.SAVE_LABELS[s][:4]} {ch.save_target(s)}+"
-                                                  for s in rules.SAVES), inline=True)
-        e.set_footer(text="Check your class for new powers, proficiencies, and spells.")
-        await interaction.response.send_message(embed=e)
+        await interaction.response.send_message(embed=act.levelup(interaction, ch, force, into))
 
 
 class ConfirmDelete(discord.ui.View):
@@ -430,9 +310,10 @@ class EditDetailsModal(discord.ui.Modal, title="Edit character"):
     bio = discord.ui.TextInput(label="Appearance, background, personality", required=False,
                                style=discord.TextStyle.paragraph, max_length=1000)
 
-    def __init__(self, ch):
+    def __init__(self, ch, on_done=None):
         super().__init__()
-        self.ch = ch
+        self.char_id = ch.id
+        self.on_done = on_done   # optional coroutine(interaction, ch) run instead of the usual reply
         d = ch.data
         self.char_name.default = d["name"]
         self.alignment.default = d.get("alignment") or None
@@ -441,7 +322,8 @@ class EditDetailsModal(discord.ui.Modal, title="Edit character"):
         self.bio.default = d.get("description") or None
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        d = self.ch.data
+        ch = resolve_character(interaction, f"#{self.char_id}")
+        d = ch.data
         d["name"] = self.char_name.value.strip() or d["name"]
         d["alignment"] = self.alignment.value.strip()
         d["homeland"] = self.homeland.value.strip()
@@ -449,23 +331,37 @@ class EditDetailsModal(discord.ui.Modal, title="Edit character"):
         d["sex"] = parts[0] if parts and parts[0] else ""
         d["age"] = parts[1] if len(parts) > 1 else ""
         d["description"] = self.bio.value.strip()
-        save(interaction, self.ch)
-        await interaction.response.send_message(f"📝 Updated **{self.ch.name}**.", ephemeral=True)
+        save(interaction, ch)
+        if self.on_done:
+            await self.on_done(interaction, ch)
+        else:
+            await interaction.response.send_message(f"📝 Updated **{ch.name}**.", ephemeral=True)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        await modal_error(interaction, error)
 
 
 class NotesModal(discord.ui.Modal, title="Character notes"):
     text = discord.ui.TextInput(label="Notes", style=discord.TextStyle.paragraph, required=False,
                                 max_length=4000)
 
-    def __init__(self, ch):
+    def __init__(self, ch, on_done=None):
         super().__init__()
-        self.ch = ch
+        self.char_id = ch.id
+        self.on_done = on_done
         self.text.default = ch.data.get("notes") or None
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.ch.data["notes"] = self.text.value
-        save(interaction, self.ch)
-        await interaction.response.send_message(f"📖 Notes saved for **{self.ch.name}**.", ephemeral=True)
+        ch = resolve_character(interaction, f"#{self.char_id}")
+        ch.data["notes"] = self.text.value
+        save(interaction, ch)
+        if self.on_done:
+            await self.on_done(interaction, ch)
+        else:
+            await interaction.response.send_message(f"📖 Notes saved for **{ch.name}**.", ephemeral=True)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        await modal_error(interaction, error)
 
 
 async def setup(bot: commands.Bot) -> None:

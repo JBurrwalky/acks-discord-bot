@@ -1,6 +1,7 @@
 """Helpers shared by every cog: finding characters, permissions, autocomplete, sheet buttons."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 from fractions import Fraction
@@ -14,6 +15,7 @@ from acks.character import Character
 from acks.storage import Storage
 
 JUDGE_ROLE = os.getenv("JUDGE_ROLE", "Judge")
+log = logging.getLogger("acks")
 
 
 class UserError(Exception):
@@ -340,3 +342,12 @@ def sheet_view(ch: Character, page: str = "sheet") -> discord.ui.View:
     for p in PAGES:
         view.add_item(SheetPageButton(ch.id, p, active=(p == page)))
     return view
+
+
+async def modal_error(interaction: discord.Interaction, error: Exception) -> None:
+    """For Modal/View on_error: show UserErrors as-is, log anything else."""
+    if isinstance(error, UserError):
+        await send_error(interaction, str(error))
+        return
+    log.error("Error in a button or form", exc_info=error)
+    await send_error(interaction, f"Something went wrong ({type(error).__name__}). The details are in the bot's log.")
