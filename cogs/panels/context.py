@@ -75,7 +75,12 @@ async def their_animals(ix: discord.Interaction, member: discord.Member) -> None
     animals = storage(ix).animals_owned_by(ch.id)
     e = discord.Embed(title=f"🐴 {ch.name}'s animals", color=embeds.SHEET_COLOR,
                       description="\n".join(embeds.animal_line(a) for a in animals)[:4000] or "*No animals.*")
-    await show(ix, e)
+    if not animals:
+        await show(ix, e)
+        return
+    e.set_footer(text="Open one to see its sheet, load or unload gear, feed it, or use it.")
+    opts = [option(a.name, f"a{a.id}", a.data["kind"]) for a in animals[:25]]
+    await show(ix, e, view(PanelSelect("openanimal", options=opts, placeholder="Open an animal…")))
 
 
 async def judge_manage(ix: discord.Interaction, member: discord.Member) -> None:

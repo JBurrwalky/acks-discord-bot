@@ -442,7 +442,8 @@ def feed_days(a: Animal) -> str:
     if not stone:
         return "none"
     need = a.daily_food()
-    days = f" ({float(stone / need):.1f} days)".replace(".0 days", " days") if need else ""
+    n = float(stone / need) if need else 0
+    days = (f" ({n:.1f}".rstrip("0").rstrip(".") + f" day{'' if n == 1 else 's'})") if need else ""
     return f"{rules.fmt_stone(stone)}{days}"
 
 

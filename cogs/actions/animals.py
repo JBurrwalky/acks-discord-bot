@@ -31,7 +31,14 @@ def controller_id(store: Storage, a: Animal) -> int:
     return a.data["user_id"]
 
 
-def resolve_animal(interaction: discord.Interaction, ref: str, *, write: bool = True) -> Animal:
+def can_manage(interaction: discord.Interaction, a: Animal) -> bool:
+    """Its owner's player (or whoever made it) and Judges may rename, re-stat, re-own, or delete an animal."""
+    return controller_id(storage(interaction), a) == interaction.user.id or is_judge(interaction)
+
+
+def resolve_animal(interaction: discord.Interaction, ref: str, *, write: bool | str = True) -> Animal:
+    """write=False: just looking. write="use": anyone in the server may use it (load gear, feed, HP, attacks,
+    barding), since parties share pack animals. write=True: only its owner's player or a Judge."""
     store = storage(interaction)
     gid = guild_id(interaction)
     a = None
@@ -49,8 +56,9 @@ def resolve_animal(interaction: discord.Interaction, ref: str, *, write: bool = 
         a = hits[0] if hits else None
     if a is None:
         raise UserError(f"I couldn't find an animal called **{ref}**. See `/animal list`.")
-    if write and controller_id(store, a) != interaction.user.id and not is_judge(interaction):
-        raise UserError(f"**{a.name}** belongs to another player. Only they or a Judge can change it.")
+    if write is True and not can_manage(interaction, a):
+        raise UserError(f"Only **{a.name}**'s owner or a Judge can change its name, stats, owner, abilities, or "
+                        f"attacks, or delete it. Anyone can load it, feed it, and use it.")
     return a
 
 

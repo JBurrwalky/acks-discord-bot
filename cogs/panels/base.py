@@ -201,14 +201,17 @@ def char(ix: discord.Interaction, target: str, *, write: bool = True) -> Charact
     return resolve_character(ix, f"#{target[1:]}", write=write)
 
 
-def animal(ix: discord.Interaction, target: str, *, write: bool = True) -> Animal:
+def animal(ix: discord.Interaction, target: str, *, write: bool | str = True) -> Animal:
     if not target.startswith("a") or not target[1:].isdigit():
         raise UserError("This panel isn't about an animal. Open a fresh `/menu`.")
     return resolve_animal(ix, f"#{target[1:]}", write=write)
 
 
 def holder(ix: discord.Interaction, target: str, *, write: bool = True) -> Character | Animal:
-    return animal(ix, target, write=write) if target.startswith("a") else char(ix, target, write=write)
+    """A character (theirs to change) or an animal (anyone may use its gear: parties share pack animals)."""
+    if target.startswith("a"):
+        return animal(ix, target, write="use" if write else False)
+    return char(ix, target, write=write)
 
 
 def item_of(x: Character | Animal, item_id: str | int) -> dict:

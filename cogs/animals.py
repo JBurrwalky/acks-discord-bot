@@ -224,20 +224,20 @@ class Animals(commands.Cog):
     # -- hit points and attacks ---------------------------------------------
     @animal.command(name="hp", description="Damage, heal, or set an animal's hit points")
     @app_commands.describe(set="Set current HP")
-    @app_commands.autocomplete(animal=animal_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete)
     async def hp(self, interaction: discord.Interaction, animal: str,
                  damage: app_commands.Range[int, 1, 2000] | None = None,
                  heal: app_commands.Range[int, 1, 2000] | None = None,
                  set: app_commands.Range[int, 0, 2000] | None = None) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         await interaction.response.send_message(act.set_hp(interaction, a, damage, heal, set))
 
     @animal.command(name="attack", description="Roll an animal's attack routine (or one attack) against an AC")
     @app_commands.describe(attack="Just this attack (default: all)", situational="Modifier to every attack")
-    @app_commands.autocomplete(animal=animal_autocomplete, attack=attack_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete, attack=attack_autocomplete)
     async def attack(self, interaction: discord.Interaction, animal: str, target_ac: app_commands.Range[int, -10, 30],
                      attack: str | None = None, situational: int = 0) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         which = act.pick(a.attacks(), attack, "attack", a) if attack and a.attacks() else None
         await interaction.response.send_message(embed=act.attack(a, target_ac, which, situational))
 
@@ -246,64 +246,64 @@ class Animals(commands.Cog):
     @app_commands.describe(material="Leather +1, scale +2, chain +3, lamellar +4, plate +5 AC",
                            half="Half weight; no AC when flanked", spiked="+1 damage per die",
                            equip="Put it on now", size="Default: the animal's size")
-    @app_commands.autocomplete(animal=animal_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete)
     async def barding(self, interaction: discord.Interaction, animal: str, material: Material, half: bool = False,
                       spiked: bool = False, magic: app_commands.Range[int, 0, 5] = 0, equip: bool = True,
                       size: Size | None = None) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         await interaction.response.send_message(act.add_barding(interaction, a, material, half, spiked, magic, equip,
                                                                 size))
 
     @animal.command(name="equip", description="Put barding from the animal's gear on it")
-    @app_commands.autocomplete(animal=animal_autocomplete, item=animal_item_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete, item=animal_item_autocomplete)
     async def equip(self, interaction: discord.Interaction, animal: str, item: str) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         await interaction.response.send_message(act.equip_barding(interaction, a, act.find_item(a, item)))
 
     @animal.command(name="unequip", description="Take an animal's barding off (it stays in its gear)")
-    @app_commands.autocomplete(animal=animal_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete)
     async def unequip(self, interaction: discord.Interaction, animal: str) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         await interaction.response.send_message(act.unequip_barding(interaction, a))
 
     # -- /animal item ---------------------------------------------------------
     @item.command(name="add", description="Load gear onto an animal (counts against its load)")
     @app_commands.describe(weight="Weight of each (default: its usual weight)", unit="6 items or 1,000 coins = 1 stone",
                            barding_ac="Makes it barding with this AC bonus", spiked="Barding: +1 damage per die")
-    @app_commands.autocomplete(animal=animal_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete)
     async def item_add(self, interaction: discord.Interaction, animal: str, name: app_commands.Range[str, 1, 80],
                        quantity: app_commands.Range[int, 1, 100000] = 1,
                        weight: app_commands.Range[float, 0, 100000] | None = None,
                        unit: Literal["stone", "items", "coins"] = "stone", notes: str = "",
                        barding_ac: app_commands.Range[int, 0, 10] | None = None, spiked: bool = False) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         await interaction.response.send_message(
             act.item_add(interaction, a, name, quantity, weight, unit, notes, barding_ac, spiked))
 
     @item.command(name="remove", description="Unload gear from an animal")
     @app_commands.describe(quantity="How many (default: all of them)")
-    @app_commands.autocomplete(animal=animal_autocomplete, item=animal_item_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete, item=animal_item_autocomplete)
     async def item_remove(self, interaction: discord.Interaction, animal: str, item: str,
                           quantity: app_commands.Range[int, 1, 100000] | None = None) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         await interaction.response.send_message(act.item_remove(interaction, a, act.find_item(a, item), quantity))
 
     @item.command(name="give", description="Move gear from an animal to a character or another animal (anyone's)")
     @app_commands.describe(to="Who receives it", quantity="How many (default: all of them)")
-    @app_commands.autocomplete(animal=animal_autocomplete, item=animal_item_autocomplete, to=recipient_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete, item=animal_item_autocomplete, to=recipient_autocomplete)
     async def item_give(self, interaction: discord.Interaction, animal: str, item: str, to: str,
                         quantity: app_commands.Range[int, 1, 100000] | None = None) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         it = act.find_item(a, item)
         target = resolve_recipient(interaction, to)
         await interaction.response.send_message(give(interaction, a, it, quantity, target))
 
     @animal.command(name="feed", description="Feed an animal a day of its food from the feed it carries")
     @app_commands.describe(days="How many days (default: 1)")
-    @app_commands.autocomplete(animal=animal_autocomplete)
+    @app_commands.autocomplete(animal=any_animal_autocomplete)
     async def feed(self, interaction: discord.Interaction, animal: str,
                    days: app_commands.Range[int, 1, 365] = 1) -> None:
-        a = resolve_animal(interaction, animal)
+        a = resolve_animal(interaction, animal, write="use")
         await interaction.response.send_message(act.feed(interaction, a, days))
 
     # -- /animal ability ------------------------------------------------------

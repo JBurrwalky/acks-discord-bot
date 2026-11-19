@@ -280,9 +280,13 @@ Mounts, pack animals, war dogs, and other creatures get their own simple sheets:
   senses and proficiencies from the *Monstrous Manual* (an ox is its huge herd animal). Any option you give
   overrides the preset. `war_trained:True` adds +2 morale, plus a second hoof attack for horses (war mules
   and camels get only the morale; donkeys and oxen can't be trained for war). War dogs are already trained.
-- **Owner**: set `owner` to a character, and the animal is listed on that character's Inventory page. The
-  owner's player (or a Judge) can change the animal; anyone can view it. Animals without an owner belong to
-  whoever made them. Deleting a character leaves its animals with no owner.
+- **Owner**: set `owner` to a character, and the animal is listed on that character's Inventory page. Animals
+  without an owner belong to whoever made them. Deleting a character leaves its animals with no owner.
+- **Shared use**: parties share pack animals, so **any player** can view an animal's sheet, load and unload
+  its gear, give items to or from it, feed it, put barding on or off, track its hit points, and roll its
+  attacks. Only the **owner's player or a Judge** can rename it, edit its stats, abilities, or attack routine,
+  change its owner, or delete it. In `/menu` → Animals, the party's other animals have their own dropdown, and
+  right-clicking a player → Apps → *Their animals* opens theirs.
 - **Names** are unique among the server's animals.
 
 Horses and mules from class templates stay as items in the character's inventory; make a sheet for any you

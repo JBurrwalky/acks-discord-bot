@@ -23,16 +23,36 @@ def animals_of(ix: discord.Interaction, ch: Character) -> list[Animal]:
 # A character's animals
 # ---------------------------------------------------------------------------
 
+def party_animals(ix: discord.Interaction, ch: Character) -> list[Animal]:
+    """The party's animals that this character doesn't own: anyone may load, feed, and use them."""
+    from .. import party as party_cog
+    p = party_cog.gather(storage(ix), guild_id(ix))
+    return [a for a in p.animals if a.owner_char != ch.id]
+
+
 def animals_screen(ix: discord.Interaction, ch: Character):
     t = key(ch)
     animals = animals_of(ix, ch)
+    shared = party_animals(ix, ch)
+    names = {c.id: c.name for c in storage(ix).list_for_guild(guild_id(ix))}
     e = discord.Embed(title=f"🐴 {ch.name}'s animals", color=embeds.SHEET_COLOR,
-                      description="\n".join(embeds.animal_line(a) for a in animals)[:4000]
+                      description="\n".join(embeds.animal_line(a) for a in animals)[:3000]
                       or "*No animals yet.* Click **New animal** to add a mount, pack animal, or war dog.")
+    if shared:
+        e.add_field(name="🐎 The party's other animals", inline=False,
+                    value="\n".join(f"{embeds.animal_line(a)} · {names.get(a.owner_char, '?')}'s"
+                                    for a in shared)[:1024])
+        e.set_footer(text="Anyone can load, feed, and use the party's animals; only the owner or a Judge can "
+                          "change their stats or delete them.")
     opts = [option(a.name, f"a{a.id}", a.data["kind"]) for a in animals[:25]]
-    return e, view(PanelSelect("openanimal", t, options=opts, placeholder="Open an animal…", row=0) if opts else None,
-                   btn("New animal…", "newanimal", t, emoji="➕", style=SUCCESS, row=1),
-                   btn("Home", "home", t, emoji="🏠", row=1))
+    others = [option(a.name, f"a{a.id}", f"{a.data['kind']} · {names.get(a.owner_char, '?')}'s")
+              for a in shared[:25]]
+    return e, view(
+        PanelSelect("openanimal", t, options=opts, placeholder="Open one of yours…", row=0) if opts else None,
+        PanelSelect("openanimal", t, "party", options=others, placeholder="Open a party animal…", row=1)
+        if others else None,
+        btn("New animal…", "newanimal", t, emoji="➕", style=SUCCESS, row=2),
+        btn("Home", "home", t, emoji="🏠", row=2))
 
 
 @on_button("anims")
@@ -42,7 +62,7 @@ async def _anims(ix: discord.Interaction, ctx: Ctx) -> None:
 
 @on_select("openanimal")
 async def _openanimal(ix: discord.Interaction, ctx: Ctx) -> None:
-    await show(ix, *animal_screen(ix, animal(ix, ctx.values[0])))
+    await show(ix, *animal_screen(ix, animal(ix, ctx.values[0], write="use")))
 
 
 @on_button("newanimal")
@@ -81,8 +101,10 @@ def animal_screen(ix: discord.Interaction, a: Animal):
     t = key(a)
     store = storage(ix)
     worn = a.data.get("barding")
-    back = btn("Owner's animals", "anims", f"c{a.owner_char}", emoji="⬅️", row=3) \
-        if a.owner_char is not None and store.get(a.owner_char) else btn("Home", "home", emoji="🏠", row=3)
+    manage = aact.can_manage(ix, a)   # anyone may use it; only its owner's player or a Judge changes it
+    owner = store.get(a.owner_char) if a.owner_char is not None else None
+    back = btn("Owner's animals", "anims", f"c{owner.id}", emoji="⬅️", row=3) \
+        if owner and (owner.data["owner_id"] == ix.user.id or is_judge(ix)) else btn("Home", "home", emoji="🏠", row=3)
     return embeds.animal_embed(a, aact.owner_name(store, a)), view(
         btn("Hit points…", "ahp", t, emoji="❤️", row=0),
         btn("Feed a day", "feed", t, emoji="🌾", row=0),
@@ -92,31 +114,31 @@ def animal_screen(ix: discord.Interaction, a: Animal):
         btn("Attack roll…", "aattack", t, emoji="🎯", row=1),
         btn("Attacks", "routine", t, emoji="⚔️", row=1),
         btn("Abilities", "abilities", t, emoji="✨", row=1),
-        btn("Edit…", "aedit", t, emoji="📝", row=2),
-        btn("Speed & loads…", "aloads", t, emoji="📏", row=2),
-        btn("Owner…", "aowner", t, emoji="👤", row=2),
-        btn("Delete…", "adelete", t, emoji="🗑️", style=DANGER, row=2),
+        btn("Edit…", "aedit", t, emoji="📝", row=2) if manage else None,
+        btn("Speed & loads…", "aloads", t, emoji="📏", row=2) if manage else None,
+        btn("Owner…", "aowner", t, emoji="👤", row=2) if manage else None,
+        btn("Delete…", "adelete", t, emoji="🗑️", style=DANGER, row=2) if manage else None,
         back)
 
 
 @on_button("animal")
 async def _animal(ix: discord.Interaction, ctx: Ctx) -> None:
-    await show(ix, *animal_screen(ix, animal(ix, ctx.target)))
+    await show(ix, *animal_screen(ix, animal(ix, ctx.target, write="use")))
 
 
 async def refresh(ix: discord.Interaction, t: str, msg: str | None = None, embed: discord.Embed | None = None) -> None:
-    await show(ix, *animal_screen(ix, animal(ix, t)))
+    await show(ix, *animal_screen(ix, animal(ix, t, write="use")))
     if msg or embed:
         await announce(ix, msg, embed=embed)
 
 
 @on_button("ahp")
 async def _ahp(ix: discord.Interaction, ctx: Ctx) -> None:
-    a = animal(ix, ctx.target)
+    a = animal(ix, ctx.target, write="use")
     hp = a.data["hp"]
 
     async def submit(sx: discord.Interaction, v: dict) -> None:
-        msg = aact.set_hp(sx, animal(sx, ctx.target), number(v, "damage", "Damage", 1, 2000),
+        msg = aact.set_hp(sx, animal(sx, ctx.target, write="use"), number(v, "damage", "Damage", 1, 2000),
                           number(v, "heal", "Healing", 1, 2000), number(v, "set", "Current HP", 0, 2000),
                           number(v, "max", "Maximum HP", 1, 2000))
         await refresh(sx, ctx.target, msg)
@@ -130,11 +152,11 @@ async def _ahp(ix: discord.Interaction, ctx: Ctx) -> None:
 
 @on_button("barding")
 async def _barding(ix: discord.Interaction, ctx: Ctx) -> None:
-    a = animal(ix, ctx.target)
+    a = animal(ix, ctx.target, write="use")
 
     async def submit(sx: discord.Interaction, v: dict) -> None:
         opts = set(v["opts"])
-        msg = aact.add_barding(sx, animal(sx, ctx.target), v["material"] or "leather", "half" in opts,
+        msg = aact.add_barding(sx, animal(sx, ctx.target, write="use"), v["material"] or "leather", "half" in opts,
                                "spiked" in opts, number(v, "magic", "Magic bonus", 0, 5, 0), "equip" in opts)
         await refresh(sx, ctx.target, msg)
 
@@ -149,7 +171,7 @@ async def _barding(ix: discord.Interaction, ctx: Ctx) -> None:
 
 @on_button("aattack")
 async def _aattack(ix: discord.Interaction, ctx: Ctx) -> None:
-    a = animal(ix, ctx.target)
+    a = animal(ix, ctx.target, write="use")
     if not a.attacks():
         raise UserError(f"**{a.name}** has no attacks yet. Add them under **Attacks**.")
     opts = [option("Whole routine", "all", routine_text(a.attacks())[:100], default=True)] + \
@@ -157,7 +179,7 @@ async def _aattack(ix: discord.Interaction, ctx: Ctx) -> None:
          for i, at in enumerate(a.attacks())][:24]
 
     async def submit(sx: discord.Interaction, v: dict) -> None:
-        x = animal(sx, ctx.target)
+        x = animal(sx, ctx.target, write="use")
         ac = number(v, "ac", "Target AC", -10, 30)
         if ac is None:
             raise UserError("What's the target's AC?")
@@ -269,20 +291,22 @@ async def _adelyes(ix: discord.Interaction, ctx: Ctx) -> None:
 # Abilities and attacks
 # ---------------------------------------------------------------------------
 
-def abilities_screen(a: Animal):
+def abilities_screen(a: Animal, manage: bool = True):
     t = key(a)
     abilities = a.data["abilities"]
     e = discord.Embed(title=f"✨ {a.name}'s abilities", color=embeds.SHEET_COLOR,
                       description="\n".join(f"{i}. {x}" for i, x in enumerate(abilities, 1))[:4000] or "*None yet.*")
     opts = [option(f"{i}. {x}", str(i)) for i, x in enumerate(abilities, 1)][:25]
-    return e, view(PanelSelect("rmability", t, options=opts, placeholder="Remove an ability…") if opts else None,
-                   btn("Add ability…", "addability", t, emoji="➕", style=SUCCESS, row=1),
+    return e, view(PanelSelect("rmability", t, options=opts, placeholder="Remove an ability…")
+                   if opts and manage else None,
+                   btn("Add ability…", "addability", t, emoji="➕", style=SUCCESS, row=1) if manage else None,
                    btn("Back", "animal", t, emoji="⬅️", row=1))
 
 
 @on_button("abilities")
 async def _abilities(ix: discord.Interaction, ctx: Ctx) -> None:
-    await show(ix, *abilities_screen(animal(ix, ctx.target)))
+    a = animal(ix, ctx.target, write="use")
+    await show(ix, *abilities_screen(a, aact.can_manage(ix, a)))
 
 
 @on_select("rmability")
@@ -308,21 +332,23 @@ async def _addability(ix: discord.Interaction, ctx: Ctx) -> None:
                                                 placeholder="Night vision; Trained for war…")))
 
 
-def routine_screen(a: Animal):
+def routine_screen(a: Animal, manage: bool = True):
     t = key(a)
     e = discord.Embed(title=f"⚔️ {a.name}'s attacks", color=embeds.SHEET_COLOR,
                       description=routine_text(a.attacks()) if a.attacks() else "*No attacks yet.*")
     e.set_footer(text="Alternatives ('or trample') are made instead of the routine, when picked in an attack roll.")
     opts = [option(f"{'or ' if at.get('alt') else ''}{attack_label(at)} {at['damage']}", str(i))
             for i, at in enumerate(a.attacks(), 1)][:25]
-    return e, view(PanelSelect("rmattack", t, options=opts, placeholder="Remove an attack…") if opts else None,
-                   btn("Add attack…", "addattack", t, emoji="➕", style=SUCCESS, row=1),
+    return e, view(PanelSelect("rmattack", t, options=opts, placeholder="Remove an attack…")
+                   if opts and manage else None,
+                   btn("Add attack…", "addattack", t, emoji="➕", style=SUCCESS, row=1) if manage else None,
                    btn("Back", "animal", t, emoji="⬅️", row=1))
 
 
 @on_button("routine")
 async def _routine(ix: discord.Interaction, ctx: Ctx) -> None:
-    await show(ix, *routine_screen(animal(ix, ctx.target)))
+    a = animal(ix, ctx.target, write="use")
+    await show(ix, *routine_screen(a, aact.can_manage(ix, a)))
 
 
 @on_select("rmattack")
