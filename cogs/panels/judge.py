@@ -79,6 +79,7 @@ def judge_screen(ix: discord.Interaction, cpage: int = 0, apage: int = 0):
         btn("Post roster", "jencshow", emoji="📋", row=3, disabled=not e_state),
         btn("Next round", "jencround", emoji="🎲", row=3, disabled=not e_state),
         btn("End encounter", "jencend", emoji="🏁", style=DANGER, row=3, disabled=not e_state),
+        btn("Party surprise…", "surprise", emoji="😮", row=3),
         *nav)
 
 

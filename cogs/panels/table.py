@@ -20,7 +20,8 @@ def table_message() -> tuple[discord.Embed, discord.ui.View]:
         "✨ **New character** starts the step-by-step creation wizard.\n"
         "👥 **Party** shows the roster, composition, travel and food, hit points, and proficiencies.\n"
         "🎲 **Roll dice** and 🎯 **Throw** post a roll for everyone to see.\n"
-        "⚔️ **Initiative** shows the current fight's order (to you only).\n\n"
+        "⚔️ **Initiative** shows the current fight's order (to you only).\n"
+        "😮 **Party surprise** rolls surprise for the whole party, with their class powers and proficiencies.\n\n"
         "-# Only you see the screens you open. Results are posted here. The slash commands still work too "
         "(`/help` lists them)."))
     return e, view(btn("My menu", "home", emoji="🧭", style=PRIMARY),
@@ -29,6 +30,7 @@ def table_message() -> tuple[discord.Embed, discord.ui.View]:
                    btn("Roll dice", "dice", emoji="🎲", row=1),
                    btn("Throw", "throw", emoji="🎯", row=1),
                    btn("Initiative", "tenc", emoji="⚔️", row=1),
+                   btn("Party surprise", "surprise", emoji="😮", row=1),
                    btn("Judge tools", "judge", emoji="⚖️", row=1))
 
 

@@ -28,6 +28,7 @@ MODIFIER_TARGETS = {
     "save_implements": "Implements saves",
     "save_spells": "Spells saves",
     "initiative": "Initiative",
+    "surprise": "Surprise rolls",
 }
 
 RANGE_PENALTY = {"short": 0, "medium": -2, "long": -5}

@@ -756,6 +756,49 @@ def test_panel_helpers():
     # the longest custom ids fit in Discord's 100 characters
     assert len(base.btn("x", "traddweapon", "c999999999", "999999999").item.custom_id) <= 100
 
+
+def test_surprise():
+    from acks import surprise as sr
+    total = lambda ch, place="other", **kw: sr.character_bonus(ch, place, **kw).total  # noqa: E731
+    assert total(make("fighter")) == 0
+    assert total(make("explorer")) == 2                       # Alertness + Animal Reflexes
+    ex = make("explorer")
+    ex.data["proficiencies"].append("Alertness")
+    assert total(ex) == 2                                     # the proficiency doesn't stack with the power
+    assert total(make("barbarian")) == 1 and total(make("ruinguard")) == 1
+    assert total(make("bao_ranger"), "wilderness") == 2 and total(make("bao_ranger")) == 1
+    assert total(make("craftpriest"), "underground") == 1 and total(make("craftpriest"), "wilderness") == 0
+    assert total(make("spellsword"), "wilderness") == 1 and total(make("spellsword"), "underground") == 0
+    f = make("fighter")
+    f.data["proficiencies"] += ["Alertness", "Combat Reflexes", "Blind Fighting"]
+    f.add_item("Heavy helmet", 1, 1, "items", "gear")
+    f.data["modifiers"] = [{"name": "Dagger of vigilance", "target": "surprise", "value": 1}]
+    b = sr.character_bonus(f, blind=True)
+    assert b.total == 2 and "heavy helmet" in b.describe() and "can't see" not in b.describe()
+    assert sr.character_bonus(f, helmets=False).total == 3
+    assert sr.character_bonus(make("fighter"), blind=True).total == -2
+    # rolling: fixed dice; 2 or less is surprised
+    party = [make("fighter"), make("explorer"), make("fighter")]
+    for i, c in enumerate(party):
+        c.data["id"] = i + 1
+    dice = iter([2, 1, 4])
+    res = sr.roll_party(party, [], "fore", die=lambda: next(dice))   # foreknowledge +1
+    assert [r.total for r in res.rolls] == [3, 4, 5] and not res.surprised
+    dice = iter([1, 1, 1])
+    res = sr.roll_party(party, [], "none", die=lambda: next(dice))   # -1
+    assert [r.total for r in res.rolls] == [0, 2, 0] and len(res.surprised) == 3
+    dice = iter([3, 2])
+    res = sr.roll_party(party, [], "los", group=True, die=lambda: next(dice))
+    shared = [r for r in res.rolls if r.group]
+    assert len(shared) == 2 and all(r.total == 3 for r in shared)   # fighters share one roll (average +0)
+    explorer = next(r for r in res.rolls if not r.group)
+    assert explorer.is_explorer and explorer.total == 4               # the explorer rolls alone: 2 + 2
+    assert sr.roll_party(party, [], "fore_los").no_roll
+    for place, can in (("wilderness", True), ("underground", False)):   # explorer attentive, fighters surprised
+        dice = iter([1, 4, 1])
+        assert sr.roll_party(party, [], "los", place, die=lambda: next(dice)).explorer_can_evade() is can
+    assert sr.round_half_up(0.5) == 1 and sr.round_half_up(-0.5) == 0 and sr.round_half_up(0.33) == 0
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in list(globals().items()):

@@ -79,6 +79,8 @@ def roster_embed(enc: dict, characters) -> discord.Embed:
             if ch:
                 hp = ch.data["hp"]
                 extra = f" · HP {hp['current']}/{hp['max']}" + (" 💀" if hp["current"] <= 0 else "")
+        if c.get("surprised_until", 0) >= max(rnd, 1):   # surprised: can't act in the first round
+            extra += " · 😵 surprised"
         lines.append(f"{num}{tie} {SIDE_ICONS.get(c['side'], '')} **{c['name']}**{count} · "
                      f"{enc_rules.describe(c)}{extra}")
     text = "\n".join(lines) or "*Nobody in the roster yet. Use ➕ Add.*"

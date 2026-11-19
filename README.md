@@ -122,6 +122,7 @@ which you set with `/character select`.
 | `/rattack target_ac [range] [situational] [backstab] [raging] [mounted] [blind] [foe] [ammo] [use_ammo]` | Missile attack; `range` short / medium (−2) / long (−5). Uses up one arrow, bolt, or sling stone (or the thrown weapon) |
 | `/save_paralysis` `/save_death` `/save_blast` `/save_implements` `/save_spells` `[source] [agility]` | Saving throws (WIL, Divine Blessing, and modifiers applied) |
 | `/initiative [casting]` | 1d6 + DEX and other initiative bonuses |
+| `/surprise [situation] [where] [group] …` | Roll surprise for the whole party, with each member's class powers, proficiencies, and gear |
 | `/spell slots` | Show remaining spell slots (also on the sheet) |
 | `/spell cast level [pool] [count] [spell]` · `cast points` | Spend slots of a spell level (or spell points for spellsingers) |
 | `/spell refresh [level] [count] [pool]` | With `level`: restore one slot (or `count`) of that level. Without: restore all slots |
@@ -182,6 +183,33 @@ pages, switched with the buttons:
   powers count too: a thief's Lockpicking shows its skill throw, and powers that grant ranks ("Equals 3 ranks
   of Healing") or work like a proficiency (an explorer's Alertness) are named. Powers that offer a choice of
   proficiency need it added by hand.
+
+## Surprise
+
+`/surprise` (or **Party surprise** on `/menu` → Combat & rolls, Judge tools, or the table panel) rolls surprise for
+the party: every active character, their henchmen, and their animals. Each rolls 1d6 plus modifiers; **2 or less
+is surprised** (vulnerable, no actions in the first round), 3+ is attentive (RR pp. 282-284).
+
+- **Situation**, from the Surprise Matrix: the party knew the monsters were coming and can see them (no roll,
+  nobody is surprised), knew only (+1), can see them only (+0), or neither (-1).
+- **Each member's own modifiers** are added automatically:
+  - +1 Alertness (the explorer's class power or the proficiency; they don't stack);
+  - +1 Animal Reflexes (explorer, barbarian, Before All Others ranger), Preternatural Quickening (ruinguard),
+    or Urgent Care (Before All Others lifeshaper);
+  - +1 Combat Reflexes;
+  - +1 Attunement to Nature in the wilderness (elves), and +1 Sensitivity to Rock and Stone underground
+    (dwarves), so pick **where** the encounter is;
+  - -1 for carrying a heavy helmet (choose "helmets off" to skip it);
+  - -2 when the party can't see, unless they have Blind Fighting;
+  - anything added with `/modifier add target:Surprise rolls` (magic items, diseases, the warlock's Haunted).
+- **For everyone**: -2 when the enemies are stealthy (natural stealth, hiding, sneaking, camouflage), -1 for a
+  wilderness formation wider than 15', and any other modifier you give.
+- **Group roll**: one roll for the party with the average bonus, as the book allows. Explorers still roll on
+  their own, and if an explorer isn't surprised in the wilderness the result says the party can still evade.
+- If an initiative encounter is running in the channel, the encounter's starter or a Judge marks the surprised
+  characters 😵 on its roster; the mark lasts through round 1.
+
+Enemies' surprise rolls (and stealth the party imposes on them) are the Judge's to make with `/roll`.
 
 ## Rations, ammunition, and feed
 

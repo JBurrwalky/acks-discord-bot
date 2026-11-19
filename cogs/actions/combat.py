@@ -149,3 +149,103 @@ def throw(who: str, target: int, modifier: int = 0, reason: str | None = None) -
     return discord.Embed(title=title, color=embeds.HIT_COLOR if ok else embeds.MISS_COLOR,
                          description=f"🎲 d20 **{r}** {fmt_mod(modifier)} = **{total}** vs **{target}+** — "
                                      f"**{'SUCCESS' if ok else 'FAILURE'}**")
+
+
+# ---------------------------------------------------------------------------
+# Party surprise
+# ---------------------------------------------------------------------------
+
+def _surprise_line(r) -> str:
+    from acks.animal import Animal
+    icon = "🐴 " if isinstance(r.who, Animal) else ""
+    own = f" · {r.bonus.describe()}" if r.bonus.parts else ""
+    if r.group:
+        return f"{icon}**{r.who.name}**{own}"
+    return f"{icon}**{r.who.name}** 🎲{r.die} {fmt_mod(r.applied)} = **{r.total}**{own}"
+
+
+def _chunks(lines: list[str]) -> list[str]:
+    out, chunk = [], ""
+    for line in lines:
+        if len(chunk) + len(line) + 1 > 1000:
+            out.append(chunk)
+            chunk = ""
+        chunk += line + "\n"
+    return out + [chunk] if chunk else out
+
+
+def surprise_embed(res) -> discord.Embed:
+    from acks import surprise as sr
+    e = discord.Embed(title="😮 Surprise roll — the party", color=embeds.INFO_COLOR)
+    lines = [f"{sr.SITUATIONS[res.situation][0]} · {sr.PLACES[res.place]}"]
+    if res.no_roll:
+        e.description = lines[0] + "\n\n👁️ **Nobody in the party is surprised.** (Surprise Matrix: foreknowledge and " \
+                                   "line of sight.)"
+        return e
+    if res.side.parts:
+        lines.append(f"Everyone: {res.side.describe()}")
+    if res.group and res.group_die is not None:
+        avg = res.group_average
+        lines.append(f"**Group roll** 🎲{res.group_die}, average bonus {avg:+.1f} → {fmt_mod(sr.round_half_up(avg))}"
+                     f"{f' {fmt_mod(res.side.total)} for everyone' if res.side.total else ''} = "
+                     f"**{res.group_die + sr.round_half_up(avg) + res.side.total}**"
+                     + (" (explorers roll on their own)" if any(r.is_explorer for r in res.rolls) else ""))
+    e.description = "\n".join(lines)
+    for title, rows in ((f"😵 Surprised — can't act in round 1 ({len(res.surprised)})", res.surprised),
+                        (f"👁️ Attentive ({len(res.attentive)})", res.attentive)):
+        for i, chunk in enumerate(_chunks([_surprise_line(r) for r in rows]) or ["*nobody*"]):
+            e.add_field(name=title if i == 0 else f"{title} (cont.)", value=chunk, inline=False)
+    if res.explorer_can_evade():
+        e.add_field(name="🧭 Evasion", inline=False,
+                    value="An explorer isn't surprised, so the party can still try to evade (RR p. 284).")
+    e.set_footer(text="1d6 + modifiers: 2 or less is surprised (vulnerable, no actions in round 1), 3+ attentive.")
+    return e
+
+
+async def party_surprise(ix: discord.Interaction, situation: str = "los", place: str = "other", *, group: bool = False,
+                   modifier: int = 0, enemy_stealth: bool = False, wide: bool = False, blind: bool = False,
+                   helmets: bool = True, animals: bool = True) -> tuple[discord.Embed, str]:
+    """Roll surprise for the whole party and mark the encounter roster. Returns the result and a note."""
+    from acks import surprise as sr
+
+    from .. import encounter as enc
+    from .. import party as party_cog
+    from ..common import guild_id, storage
+    if situation not in sr.SITUATIONS or place not in sr.PLACES:
+        raise UserError("Unknown situation or place.")
+    p = party_cog.gather(storage(ix), guild_id(ix))
+    if not p.characters:
+        raise UserError("Nobody is in the party yet: the party is every player's active character, their "
+                        "henchmen, and their animals.")
+    res = sr.roll_party(p.characters, p.animals if animals else [], situation, place, group=group,
+                        modifier=modifier, enemy_stealth=enemy_stealth, wide=wide, blind=blind, helmets=helmets)
+    return surprise_embed(res), await mark_roster(ix, enc, res)
+
+
+async def mark_roster(ix: discord.Interaction, enc, res) -> str:
+    """Flag surprised characters on this channel's initiative roster, if there is one."""
+    if res.no_roll:
+        return ""
+    gid, cid = ix.guild_id, ix.channel_id
+    from ..common import storage
+    state = storage(ix).get_encounter(gid, cid) if gid and cid else None
+    if not state:
+        return ""
+    try:
+        enc.check_manager(ix, state)
+    except UserError:
+        return "-# The roster wasn't marked: only whoever started the encounter, or a Judge, can change it."
+    surprised = {r.who.id for r in res.surprised if isinstance(r.who, Character)}
+    marked = 0
+    for c in state["combatants"]:
+        if c.get("kind") != "pc":
+            continue
+        if c.get("char_id") in surprised:
+            c["surprised_until"] = max(state["round"], 1)
+            marked += 1
+        else:
+            c.pop("surprised_until", None)
+    storage(ix).save_encounter(gid, cid, state)
+    await enc.refresh_roster_message(ix, state)
+    return f"-# Marked {marked} surprised on the initiative roster (😵 until round 2)." if marked else \
+        "-# Nobody on the initiative roster is surprised."

@@ -11,7 +11,7 @@ from acks import embeds
 CATEGORIES: list[tuple[str, list[str]]] = [
     ("🧭 Clickable menus", ["menu", "panel"]),
     ("🧙 Characters", ["create", "sheet", "character", "xp", "levelup", "party"]),
-    ("⚔️ Combat", ["mattack", "rattack", "initiative", "encounter"]),
+    ("⚔️ Combat", ["mattack", "rattack", "initiative", "surprise", "encounter"]),
     ("🛡️ Saving Throws", ["save_paralysis", "save_death", "save_blast", "save_implements", "save_spells"]),
     ("🎒 Inventory & Equipment", ["item", "purse", "equip", "unequip", "eat"]),
     ("🐴 Animals", ["animal"]),

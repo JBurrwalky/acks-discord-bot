@@ -48,6 +48,7 @@ def combat_screen(ix: discord.Interaction, ch: Character):
         btn("Roll dice…", "dice", t, emoji="🎲", row=0),
         *[btn(rules.SAVE_LABELS[s], "save", t, s, emoji="🛡️", row=1) for s in rules.SAVES],
         btn("Save with modifiers…", "savemod", t, emoji="🛡️", row=2),
+        btn("Party surprise…", "surprise", emoji="😮", row=2),
         btn("Home", "home", t, emoji="🏠", row=2),
     )
 
@@ -174,3 +175,35 @@ async def _dice(ix: discord.Interaction, ctx: Ctx) -> None:
                                                 placeholder="1d20+2, 3d6, 4d6kh3"),
                                       reason=text("What for?", max_length=80)))
 
+
+
+# ---------------------------------------------------------------------------
+# Party surprise (also on Judge tools and the table panel)
+# ---------------------------------------------------------------------------
+
+SURPRISE_OPTIONS = [("One group roll (average bonus)", "group"), ("Enemies are stealthy (-2)", "stealth"),
+                    ("Wide wilderness formation (-1)", "wide"), ("The party can't see (-2)", "dark"),
+                    ("Helmets off (ignore heavy helmets)", "nohelm"), ("Leave the animals out", "noanimals")]
+
+
+@on_button("surprise")
+async def _surprise(ix: discord.Interaction, ctx: Ctx) -> None:
+    from acks import surprise as sr
+
+    async def submit(sx: discord.Interaction, v: dict) -> None:
+        opts = set(v["opts"] or [])
+        e, note = await act.party_surprise(
+            sx, v["situation"] or "los", v["where"] or "other", group="group" in opts,
+            modifier=number(v, "mod", "Modifier", -10, 10, 0), enemy_stealth="stealth" in opts, wide="wide" in opts,
+            blind="dark" in opts, helmets="nohelm" not in opts, animals="noanimals" not in opts)
+        await announce(sx, note or None, embed=e)
+
+    await ix.response.send_modal(Form(
+        "Party surprise roll", submit,
+        situation=radio("What did the party know and see?",
+                        [(f"{label}{f' ({n:+d})' if n else ''}", k) for k, (label, n) in sr.SITUATIONS.items()],
+                        "los"),
+        where=radio("Where?", [(label, k) for k, label in sr.PLACES.items()], "other",
+                    description="Dwarves get +1 underground, elves +1 in the wilderness"),
+        opts=checkboxes("Circumstances", SURPRISE_OPTIONS),
+        mod=text("Any other modifier for everyone", default=0, max_length=3)))

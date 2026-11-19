@@ -10,6 +10,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from acks import surprise as surprise_rules
+
 from .actions import combat as act
 from .common import UserError, character_autocomplete, resolve_character
 
@@ -131,6 +133,31 @@ class Combat(commands.Cog):
                          character: str | None = None) -> None:
         ch = resolve_character(interaction, character)
         await interaction.response.send_message(embed=act.initiative(ch, situational, casting))
+
+    @app_commands.command(name="surprise",
+                          description="Roll surprise for the whole party, with class powers, proficiencies, and gear")
+    @app_commands.guild_only()
+    @app_commands.describe(situation="What the party knew and can see (Surprise Matrix)",
+                           where="Dwarves get +1 underground, elves +1 in the wilderness",
+                           group="One roll for the party with the average bonus (explorers roll on their own)",
+                           modifier="Any other modifier for everyone",
+                           stealthy_enemies="Foes impose -2 (natural stealth, hiding, sneaking, camouflage)",
+                           wide_formation="Wilderness formation wider than 15' (-1)",
+                           in_darkness="The party can't see (-2, not with Blind Fighting)",
+                           helmets="Heavy helmets give -1 (default: counted)",
+                           animals="The party's animals roll too (default: yes)")
+    @app_commands.choices(
+        situation=[app_commands.Choice(name=f"{label}{f' ({v:+d})' if v else ''}", value=k)
+                   for k, (label, v) in surprise_rules.SITUATIONS.items()],
+        where=[app_commands.Choice(name=label, value=k) for k, label in surprise_rules.PLACES.items()])
+    async def surprise(self, interaction: discord.Interaction, situation: str = "los", where: str = "other",
+                       group: bool = False, modifier: app_commands.Range[int, -10, 10] = 0,
+                       stealthy_enemies: bool = False, wide_formation: bool = False, in_darkness: bool = False,
+                       helmets: bool = True, animals: bool = True) -> None:
+        e, note = await act.party_surprise(interaction, situation, where, group=group, modifier=modifier,
+                                           enemy_stealth=stealthy_enemies, wide=wide_formation, blind=in_darkness,
+                                           helmets=helmets, animals=animals)
+        await interaction.response.send_message(content=note or None, embed=e)
 
     @app_commands.command(name="roll", description="Roll dice, e.g. 1d20+2, 3d6, 4d6kh3")
     @app_commands.describe(dice="Dice expression", reason="What the roll is for")
