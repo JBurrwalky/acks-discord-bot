@@ -71,8 +71,16 @@ def _fields(e: discord.Embed, title: str, lines: list[str], inline: bool = False
     e.add_field(name=title if n == 0 else f"{title} (cont.)", value=chunk, inline=inline)
 
 
+def xp_bonus_text(c: Character) -> str:
+    """'XP +5% (STR 16, DEX 13)': the class's key-attribute XP bonus (the lowest key attribute counts)."""
+    keys = c.cls.key_attributes
+    if not keys:
+        return "XP bonus: none (no key attribute)"
+    return f"XP +{c.xp_bonus_pct()}% ({', '.join(f'{a} {c.score(a)}' for a in keys)})"
+
+
 def _who(c: Character) -> str:
-    return f"**{c.name}** · {embeds.level_label(c)}"
+    return f"**{c.name}** · {embeds.level_label(c)} · {xp_bonus_text(c)}"
 
 
 def roster_page(p: Party) -> discord.Embed:
@@ -94,6 +102,8 @@ def roster_page(p: Party) -> discord.Embed:
         for a in sorted(by_kind[kind], key=lambda a: (p.names.get(a.owner_char, "").casefold(), a.name.casefold())):
             lines.append(f"└ **{a.name}** · owned by {p.names.get(a.owner_char, '?')}")
     _fields(e, "🐴 Animals (by type and owner)", lines)
+    e.set_footer(text="XP bonus from the class's key attributes: +5% at 13-15, +10% at 16+; with more than one "
+                      "key attribute, the lowest counts.")
     return e
 
 

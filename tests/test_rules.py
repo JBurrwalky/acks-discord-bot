@@ -799,6 +799,16 @@ def test_surprise():
         assert sr.roll_party(party, [], "los", place, die=lambda: next(dice)).explorer_can_evade() is can
     assert sr.round_half_up(0.5) == 1 and sr.round_half_up(-0.5) == 0 and sr.round_half_up(0.33) == 0
 
+
+def test_roster_xp_bonus():
+    from cogs.party import xp_bonus_text
+    assert xp_bonus_text(make("fighter", str=16)) == "XP +10% (STR 16)"
+    assert xp_bonus_text(make("thief", dex=12)) == "XP +0% (DEX 12)"
+    two = [k for k, c in rules.CLASSES.items() if len(c.key_attributes) == 2][0]
+    a, b = rules.CLASSES[two].key_attributes
+    assert xp_bonus_text(make(two, **{a.lower(): 17, b.lower(): 13})) == f"XP +5% ({a} 17, {b} 13)"   # lowest counts
+    assert "none" in xp_bonus_text(make("normal_man", 0))
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in list(globals().items()):
