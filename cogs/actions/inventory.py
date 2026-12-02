@@ -5,7 +5,7 @@ from fractions import Fraction
 
 import discord
 
-from acks import rules, supplies, templates
+from acks import embeds, rules, supplies, templates
 from acks.character import SLOT_LABELS, Character
 from acks.dice import fmt_mod
 
@@ -116,9 +116,7 @@ def equip_summary(ch: Character) -> str:
 
 
 def purse_line(ch: Character) -> str:
-    p = ch.data["purse"]
-    coins = ", ".join(f"{int(p.get(c, 0)):,} {c}" for c in rules.COIN_TYPES)
-    return f"{coins} · worth {float(ch.purse_value_gp()):,.2f} gp".replace(".00 gp", " gp")
+    return embeds.purse_text(ch)
 
 
 def equipped_slots(ch: Character, item_id: int) -> list[str]:

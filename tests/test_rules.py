@@ -809,6 +809,17 @@ def test_roster_xp_bonus():
     assert xp_bonus_text(make(two, **{a.lower(): 17, b.lower(): 13})) == f"XP +5% ({a} 17, {b} 13)"   # lowest counts
     assert "none" in xp_bonus_text(make("normal_man", 0))
 
+def test_purse_text_lists_every_coin_and_gp_total():
+    from acks import embeds
+    ch = make("fighter")
+    ch.data["purse"] = {"pp": 0, "gp": 620, "ep": 0, "sp": 90, "cp": 8}
+    assert embeds.purse_text(ch) == "PP **0** · GP **620** · EP **0** · SP **90** · CP **8**\nTotal **629.08 gp**"
+    ch.data["purse"] = {"pp": 1, "gp": 1000, "ep": 0, "sp": 0, "cp": 0}
+    assert embeds.purse_text(ch).endswith("Total **1,005.00 gp**")
+    fields = {f.name: f.value for f in embeds.inventory_embed(ch).fields}
+    assert fields["💰 Purse"] == embeds.purse_text(ch)
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in list(globals().items()):
@@ -820,3 +831,4 @@ if __name__ == "__main__":
                 failures += 1
                 print(f"FAIL {name}: {type(e).__name__}: {e}")
     sys.exit(1 if failures else 0)
+

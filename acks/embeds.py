@@ -221,6 +221,13 @@ def sheet_embed(ch: Character, owner_name: str | None = None, employer_name: str
     return e
 
 
+def purse_text(ch: Character) -> str:
+    """Every coin type, largest first, then the purse's total worth in gp to two decimals."""
+    p = ch.data["purse"]
+    coins = " · ".join(f"{c.upper()} **{int(p.get(c, 0)):,}**" for c in rules.COIN_TYPES)
+    return f"{coins}\nTotal **{float(ch.purse_value_gp()):,.2f} gp**"
+
+
 def inventory_embed(ch: Character, animals: list[Animal] | None = None) -> discord.Embed:
     e = discord.Embed(title=f"🎒 {ch.name} — Inventory", color=SHEET_COLOR)
     eq = ch.data["equipped"]
@@ -261,6 +268,7 @@ def inventory_embed(ch: Character, animals: list[Animal] | None = None) -> disco
     coins = ch.coin_count()
     enc = ch.encumbrance()
     sp = ch.speeds()
+    e.add_field(name="💰 Purse", value=purse_text(ch), inline=False)
     e.add_field(name="Coins", value=f"{coins:,} coins = {rules.fmt_stone(ch.coin_stone())}", inline=True)
     e.add_field(name="Total", value=f"**{rules.fmt_stone(enc)}** / {ch.max_encumbrance()} st\n{sp['band']} "
                                      f"({sp['exploration']}' / {sp['combat']}')", inline=True)
